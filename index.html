@@ -429,16 +429,17 @@ h3{font-size:19px;font-weight:800;margin-bottom:10px}
 
 <script>
 window.VID={};
-function ytv(id,vid,after){const o={muted:false,error:null,onended:null,onerror:null,ready:false,_want:false,p:null};
- Object.defineProperty(o,"currentTime",{set(v){if(o.ready)o.p.seekTo(v,true)},get(){return o.ready?o.p.getCurrentTime():0}});
+function ytv(id,vid,after){const o={muted:false,error:null,onended:null,onerror:null,ready:false,_want:false,_rate:1,p:null};
+ Object.defineProperty(o,"currentTime",{set(v){if(o.ready)o.p.seekTo(v,true)},get(){return o.ready&&o.p.getCurrentTime?o.p.getCurrentTime():0}});
+ Object.defineProperty(o,"playbackRate",{set(v){o._rate=v;if(o.ready)o.p.setPlaybackRate(v)},get(){return o._rate}});
  o._init=()=>{o.p=new YT.Player(id,{videoId:vid,playerVars:{rel:0,playsinline:1,modestbranding:1},events:{
    onReady:()=>{o.ready=true;if(o._want){o._want=false;o.play()}},
    onStateChange:e=>{if(e.data===0){if(after)after();if(o.onended)o.onended()}},
    onError:()=>{o.error=1;if(o.onerror)o.onerror()}}})};
- o.play=()=>{if(!o.ready){o._want=true;return Promise.resolve()}o.muted?o.p.mute():o.p.unMute();o.p.playVideo();return Promise.resolve()};
+ o.play=()=>{if(!o.ready){o._want=true;return Promise.resolve()}o.muted?o.p.mute():o.p.unMute();o.p.setPlaybackRate(o._rate);o.p.playVideo();return Promise.resolve()};
  o.pause=()=>{if(o.ready)o.p.pauseVideo()};
  return o}
-VID.iv=ytv("iv","zouuPh9POUY",()=>document.getElementById("top").scrollIntoView());
+VID.iv=ytv("iv","zouuPh9POUY");
 VID.rvv=ytv("rvv","SLEdMPPuKrU");
 VID.ov=ytv("ov","zouuPh9POUY");
 window.onYouTubeIframeAPIReady=()=>{for(const k in VID)VID[k]._init()};
@@ -509,26 +510,27 @@ const io2=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)retur
 ["fl","data","fig2","piano"].forEach(id=>io2.observe($(id)));
 
 if(!navigator.webdriver){
-const SHOW_SECONDS=257;window.SHOW=true;
+const SHOW_SECONDS=115;window.SHOW=true;
 const de=document.documentElement;de.style.scrollBehavior="auto";
 const toast=(m,ms=1600)=>{const e=$("toast");e.textContent=m;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),ms)};
 const absTop=el=>el.getBoundingClientRect().top+scrollY;
 const maxY=()=>de.scrollHeight-innerHeight;
-const intro=VID.iv,stops=[{hold:10000,w:$("schFig")},{hold:5000,w:$("netFig")},{hold:5000,w:$("fl")},{v:VID.rvv,w:$("rv")},{hold:5000,w:$("nxt")},{v:VID.ov,w:document.querySelector("#piano .yt"),last:true}];
+const intro=VID.iv,stops=[{hold:10000,w:$("schFig")},{hold:5000,w:$("netFig")},{hold:5000,w:$("fl")},{v:VID.rvv,w:$("rv"),lim:60,rate:2},{hold:5000,w:$("nxt")},{v:VID.ov,w:document.querySelector("#piano .yt"),last:true,lim:25}];
 let y=0,speed=1,base=1,state="idle",cur=null,last=0;
-function calcBase(){base=Math.max(14,(maxY()-innerHeight)/SHOW_SECONDS)}
-function playVid(v,onEnd){cur=v;state="video";v.currentTime=0;
+function calcBase(){const w=stops[stops.length-1].w,h=w.getBoundingClientRect().height,fy=Math.min(maxY(),absTop(w)-(innerHeight+60-h)/2);base=Math.max(10,(fy-absTop($("top")))/SHOW_SECONDS)}
+function playVid(v,onEnd,lim,rate){cur=v;state="video";v.currentTime=0;try{v.playbackRate=rate||1}catch(x){}
+ let done=false;const fin=()=>{if(done)return;done=true;clearInterval(v._iv);cur=null;try{v.pause()}catch(x){}onEnd()};
  const go=()=>v.play().catch(()=>{v.muted=true;v.play().catch(()=>{state="wait";toast("Press Space to start",600000)})});
- v.onended=()=>{cur=null;onEnd()};
- v.onerror=()=>{cur=null;onEnd()};
- if(v.error){cur=null;onEnd();return}go()}
+ v.onended=fin;v.onerror=fin;
+ clearInterval(v._iv);if(lim)v._iv=setInterval(()=>{if(v.currentTime>=lim*(rate||1))fin()},200);
+ if(v.error){fin();return}go()}
 function startScroll(){state="scroll";last=performance.now();requestAnimationFrame(loop)}
-function restart(){stops.forEach(s=>s.done=false);y=0;scrollTo(0,0);playVid(intro,startScroll)}
+function restart(){stops.forEach(s=>s.done=false);y=0;scrollTo(0,0);playVid(intro,()=>{$("top").scrollIntoView();startScroll()},45)}
 function loop(now){if(state!=="scroll")return;const dt=Math.min(.1,(now-last)/1000);last=now;
  if(Math.abs(scrollY-y)>8){y=scrollY;for(const s of stops){if(!s.done&&absTop(s.w)+s.w.getBoundingClientRect().height<y+60){s.done=true;if(s.hold)buildScheme()}}}
  y+=base*speed*dt;
  for(const s of stops){if(s.done)continue;const h=s.w.getBoundingClientRect().height,sy=Math.min(maxY(),absTop(s.w)-(innerHeight+60-h)/2);
-  if(y>=sy){s.done=true;y=sy;scrollTo(0,y);if(s.hold){state="hold";buildScheme();s.t=setTimeout(()=>{if(state==="hold")startScroll()},s.hold);return}playVid(s.v,s.last?()=>{toast("Restarting…",3500);setTimeout(restart,4000)}:startScroll);return}}
+  if(y>=sy){s.done=true;y=sy;scrollTo(0,y);if(s.hold){state="hold";buildScheme();s.t=setTimeout(()=>{if(state==="hold")startScroll()},s.hold);return}playVid(s.v,s.last?()=>{toast("Restarting…",3500);setTimeout(restart,4000)}:startScroll,s.lim,s.rate);return}}
  if(y>=maxY()){y=maxY();scrollTo(0,y);state="end";setTimeout(restart,4000);return}
  scrollTo(0,y);requestAnimationFrame(loop)}
 let saved=null;
